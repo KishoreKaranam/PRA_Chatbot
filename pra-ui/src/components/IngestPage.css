@@ -1,0 +1,44 @@
+/* IngestPage.css: styles for the Ingest reference documents page.
+   Uses the same colour variables as the rest of the app (index.css). */
+
+.ingest-page { max-width: 760px; margin: 0 auto; padding: 40px 24px; width: 100%; overflow-y: auto; }
+.ingest-page__title { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
+.ingest-page__subtitle { color: var(--text-secondary); margin-bottom: 24px; }
+
+.ingest-drop {
+  border: 2px dashed var(--border); border-radius: var(--radius-lg); background: var(--surface);
+  padding: 36px; text-align: center; cursor: pointer; color: var(--text-secondary);
+  display: flex; flex-direction: column; align-items: center; gap: 8px; transition: all 0.15s;
+}
+.ingest-drop:hover, .ingest-drop--active { border-color: var(--primary); background: var(--primary-light); color: var(--primary); }
+.ingest-drop__hint { font-size: 12px; color: var(--text-muted); }
+
+.ingest-list { list-style: none; margin: 20px 0; display: flex; flex-direction: column; gap: 8px; }
+.ingest-item {
+  display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface);
+}
+.ingest-item__icon { margin-top: 2px; color: var(--text-muted); }
+.ingest-item__name { flex: 1; font-weight: 500; word-break: break-all; }
+.ingest-item__size { color: var(--text-muted); font-weight: 400; font-size: 12px; margin-left: 6px; }
+.ingest-item__message { display: block; font-weight: 400; font-size: 13px; color: var(--text-secondary); }
+.ingest-item__remove { border: none; background: none; cursor: pointer; color: var(--text-muted); }
+.ingest-item__remove:hover { color: var(--danger); }
+
+.ingest-item--processing .ingest-item__icon { color: var(--primary); }
+.ingest-item--done { background: var(--success-bg); }
+.ingest-item--done .ingest-item__icon { color: var(--success); }
+.ingest-item--duplicate { background: var(--warning-bg); }
+.ingest-item--duplicate .ingest-item__icon { color: var(--warning); }
+.ingest-item--failed, .ingest-item--unsupported { background: var(--danger-bg); }
+.ingest-item--failed .ingest-item__icon, .ingest-item--unsupported .ingest-item__icon { color: var(--danger); }
+
+.ingest-spin { animation: ingest-spin 1s linear infinite; }
+@keyframes ingest-spin { to { transform: rotate(360deg); } }
+
+.ingest-upload-btn {
+  margin-top: 8px; padding: 10px 20px; border: none; border-radius: var(--radius-md);
+  background: var(--primary); color: var(--text-inverse); font-weight: 600; cursor: pointer;
+}
+.ingest-upload-btn:hover:not(:disabled) { background: var(--primary-hover); }
+.ingest-upload-btn:disabled { opacity: 0.5; cursor: not-allowed; }

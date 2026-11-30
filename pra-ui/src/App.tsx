@@ -3,6 +3,7 @@ import { Send, PanelLeftClose, PanelLeft, Square, RefreshCw } from "lucide-react
 import { Sidebar } from "./components/Sidebar";
 import { UserBubble, BotBubble } from "./components/ChatBubbles";
 import { EmptyState } from "./components/EmptyState";
+import { IngestPage } from "./components/IngestPage";
 import { fetchHealth, fetchInstructions, sendQuestionStream, createSession, loadSessionHistory } from "./api";
 import type { HealthResponse, Instructions, ChatResponse } from "./api";
 import "./App.css";
@@ -22,6 +23,7 @@ export default function App() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [instructions, setInstructions] = useState<Instructions>({});
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [view, setView] = useState<"chat" | "ingest">("chat");
 
   // Session ID — persisted in localStorage so page refreshes resume the same session
   const [sessionId, setSessionId] = useState<string | null>(() => {
@@ -43,7 +45,7 @@ export default function App() {
 
   useEffect(() => {
     fetchHealth().then(setHealth).catch(() => setHealth(null));
-    fetchInstructions().then(setInstructions).catch(() => {});
+    fetchInstructions().then(setInstructions).catch(() => { });
 
     // Create a new session if none stored (first visit or cleared storage)
     if (!localStorage.getItem("pra_session_id")) {
@@ -322,8 +324,9 @@ export default function App() {
         collapsed={!sidebarOpen}
         currentSessionId={sessionId}
         historyVersion={historyVersion}
-        onSelectSession={loadSession}
-        onNewChat={startNewSession}
+        onSelectSession={(id) => { setView("chat"); loadSession(id); }}
+        onNewChat={() => { setView("chat"); startNewSession(); }}
+        onOpenIngest={() => setView("ingest")}
       />
       <div className="main-panel">
         <header className="app-header">
@@ -332,14 +335,14 @@ export default function App() {
           </button>
           <div className="app-header__logo">
             <svg viewBox="0 0 48 48" width="28" height="28">
-              <defs><linearGradient id="hbg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="#2563eb"/><stop offset="100%" stopColor="#7c3aed"/></linearGradient></defs>
-              <circle cx="24" cy="24" r="22" fill="url(#hbg)"/>
-              <circle cx="24" cy="14" r="3.5" fill="#93c5fd" opacity="0.9"/>
-              <circle cx="14" cy="30" r="3" fill="#93c5fd" opacity="0.8"/>
-              <circle cx="34" cy="30" r="3" fill="#93c5fd" opacity="0.8"/>
-              <line x1="24" y1="17" x2="14" y2="27" stroke="#bfdbfe" strokeWidth="1.5" opacity="0.7"/>
-              <line x1="24" y1="17" x2="34" y2="27" stroke="#bfdbfe" strokeWidth="1.5" opacity="0.7"/>
-              <line x1="14" y1="30" x2="34" y2="30" stroke="#bfdbfe" strokeWidth="1" opacity="0.5"/>
+              <defs><linearGradient id="hbg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="#2563eb" /><stop offset="100%" stopColor="#7c3aed" /></linearGradient></defs>
+              <circle cx="24" cy="24" r="22" fill="url(#hbg)" />
+              <circle cx="24" cy="14" r="3.5" fill="#93c5fd" opacity="0.9" />
+              <circle cx="14" cy="30" r="3" fill="#93c5fd" opacity="0.8" />
+              <circle cx="34" cy="30" r="3" fill="#93c5fd" opacity="0.8" />
+              <line x1="24" y1="17" x2="14" y2="27" stroke="#bfdbfe" strokeWidth="1.5" opacity="0.7" />
+              <line x1="24" y1="17" x2="34" y2="27" stroke="#bfdbfe" strokeWidth="1.5" opacity="0.7" />
+              <line x1="14" y1="30" x2="34" y2="30" stroke="#bfdbfe" strokeWidth="1" opacity="0.5" />
             </svg>
           </div>
           <div>
@@ -355,57 +358,59 @@ export default function App() {
             )}
           </div>
         </header>
-        <div className="messages-container" ref={messagesRef} onScroll={handleMessagesScroll}>
-          {historyLoading ? (
-            <div className="loading-indicator">
-              <div className="typing-dots"><span /><span /><span /></div>
-              <span style={{ fontSize: 13, color: "var(--text-muted)" }}>Loading conversation...</span>
-            </div>
-          ) : messages.length === 0 && !loading ? (
-            <EmptyState onHint={submit} />
-          ) : (
-            messages.map((m, i) =>
-              m.role === "user" ? (
-                <UserBubble key={i} text={m.content!} />
-              ) : (
-                loading && m.response?.answer === "" ? null : (
-                  <BotBubble key={i} msg={m.response!} streaming={loading && i === messages.length - 1} />
+        {view === "ingest" ? <IngestPage /> : (<>
+          <div className="messages-container" ref={messagesRef} onScroll={handleMessagesScroll}>
+            {historyLoading ? (
+              <div className="loading-indicator">
+                <div className="typing-dots"><span /><span /><span /></div>
+                <span style={{ fontSize: 13, color: "var(--text-muted)" }}>Loading conversation...</span>
+              </div>
+            ) : messages.length === 0 && !loading ? (
+              <EmptyState onHint={submit} />
+            ) : (
+              messages.map((m, i) =>
+                m.role === "user" ? (
+                  <UserBubble key={i} text={m.content!} />
+                ) : (
+                  loading && m.response?.answer === "" ? null : (
+                    <BotBubble key={i} msg={m.response!} streaming={loading && i === messages.length - 1} />
+                  )
                 )
               )
-            )
-          )}
-          {loading && messages[messages.length - 1]?.response?.answer === "" && (
-            <div className="loading-indicator">
-              <div className="message-avatar message-avatar--bot">🤖</div>
-              <div className="typing-dots"><span /><span /><span /></div>
-              <span style={{ fontSize: 13, color: "var(--text-muted)" }}>Querying knowledge graph...</span>
-            </div>
-          )}
-          {error && (
-            <div className="error-banner">
-              <span>{error}</span>
-              <button className="error-retry-btn" onClick={retryLast} title="Retry last question">
-                <RefreshCw size={12} /> Retry
-              </button>
-            </div>
-          )}
-          <div ref={bottomRef} />
-        </div>
-        <div className="input-container">
-          <div className="input-wrapper">
-            <textarea ref={inputRef} className="input-textarea" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown} onInput={handleTextareaInput} placeholder="Ask about payment domains, business functions, rules, activities..." rows={1} disabled={loading} />
-            {loading ? (
-              <button className="send-btn send-btn--stop" onClick={stopGenerating} title="Stop generating">
-                <Square size={16} fill="currentColor" />
-              </button>
-            ) : (
-              <button className="send-btn" onClick={() => submit(input)} disabled={!input.trim()} title="Send message">
-                <Send size={18} />
-              </button>
             )}
+            {loading && messages[messages.length - 1]?.response?.answer === "" && (
+              <div className="loading-indicator">
+                <div className="message-avatar message-avatar--bot">🤖</div>
+                <div className="typing-dots"><span /><span /><span /></div>
+                <span style={{ fontSize: 13, color: "var(--text-muted)" }}>Querying knowledge graph...</span>
+              </div>
+            )}
+            {error && (
+              <div className="error-banner">
+                <span>{error}</span>
+                <button className="error-retry-btn" onClick={retryLast} title="Retry last question">
+                  <RefreshCw size={12} /> Retry
+                </button>
+              </div>
+            )}
+            <div ref={bottomRef} />
           </div>
-          <p className="input-hint">Press Enter to send &middot; Shift+Enter for new line</p>
-        </div>
+          <div className="input-container">
+            <div className="input-wrapper">
+              <textarea ref={inputRef} className="input-textarea" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown} onInput={handleTextareaInput} placeholder="Ask about payment domains, business functions, rules, activities..." rows={1} disabled={loading} />
+              {loading ? (
+                <button className="send-btn send-btn--stop" onClick={stopGenerating} title="Stop generating">
+                  <Square size={16} fill="currentColor" />
+                </button>
+              ) : (
+                <button className="send-btn" onClick={() => submit(input)} disabled={!input.trim()} title="Send message">
+                  <Send size={18} />
+                </button>
+              )}
+            </div>
+            <p className="input-hint">Press Enter to send &middot; Shift+Enter for new line</p>
+          </div>
+        </>)}
       </div>
     </div>
   );

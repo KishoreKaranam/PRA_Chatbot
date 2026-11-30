@@ -1,5 +1,5 @@
 ﻿import { useState, useEffect, useRef, useCallback } from "react";
-import { Settings, ChevronDown, ChevronUp, RotateCcw, Save, ExternalLink, CheckCircle, Clock, MessageSquarePlus, MessageSquare, Trash2, History } from "lucide-react";
+import { Settings, ChevronDown, ChevronUp, RotateCcw, Save, ExternalLink, CheckCircle, Clock, MessageSquarePlus, MessageSquare, Trash2, History, UploadCloud } from "lucide-react";
 import type { Instructions, SessionSummary } from "../api";
 import { saveInstructions, resetInstructions, listSessions, deleteSession } from "../api";
 
@@ -11,12 +11,13 @@ interface Props {
   historyVersion: number;
   onSelectSession: (sessionId: string) => void;
   onNewChat: () => void;
+  onOpenIngest: () => void;
 }
 
 const STYLES = ["business", "technical", "concise", "detailed"] as const;
 type SaveStatus = "idle" | "dirty" | "saving" | "saved" | "error";
 
-export function Sidebar({ instructions, onInstructionsChange, collapsed, currentSessionId, historyVersion, onSelectSession, onNewChat }: Props) {
+export function Sidebar({ instructions, onInstructionsChange, collapsed, currentSessionId, historyVersion, onSelectSession, onNewChat, onOpenIngest }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [draft, setDraft] = useState<Instructions>(instructions);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
@@ -120,16 +121,16 @@ export function Sidebar({ instructions, onInstructionsChange, collapsed, current
       <div className="sidebar__brand">
         <div className="sidebar__brand-icon">
           <svg viewBox="0 0 48 48" width="32" height="32">
-            <defs><linearGradient id="sbg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="#60a5fa"/><stop offset="100%" stopColor="#a78bfa"/></linearGradient></defs>
-            <circle cx="24" cy="14" r="4" fill="url(#sbg)" opacity="0.9"/>
-            <circle cx="14" cy="30" r="3.5" fill="url(#sbg)" opacity="0.8"/>
-            <circle cx="34" cy="30" r="3.5" fill="url(#sbg)" opacity="0.8"/>
-            <circle cx="24" cy="36" r="2.5" fill="#93c5fd" opacity="0.7"/>
-            <line x1="24" y1="18" x2="14" y2="27" stroke="#93c5fd" strokeWidth="1.5" opacity="0.6"/>
-            <line x1="24" y1="18" x2="34" y2="27" stroke="#93c5fd" strokeWidth="1.5" opacity="0.6"/>
-            <line x1="14" y1="33" x2="24" y2="36" stroke="#93c5fd" strokeWidth="1.2" opacity="0.5"/>
-            <line x1="34" y1="33" x2="24" y2="36" stroke="#93c5fd" strokeWidth="1.2" opacity="0.5"/>
-            <line x1="14" y1="30" x2="34" y2="30" stroke="#93c5fd" strokeWidth="1" opacity="0.4"/>
+            <defs><linearGradient id="sbg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="#60a5fa" /><stop offset="100%" stopColor="#a78bfa" /></linearGradient></defs>
+            <circle cx="24" cy="14" r="4" fill="url(#sbg)" opacity="0.9" />
+            <circle cx="14" cy="30" r="3.5" fill="url(#sbg)" opacity="0.8" />
+            <circle cx="34" cy="30" r="3.5" fill="url(#sbg)" opacity="0.8" />
+            <circle cx="24" cy="36" r="2.5" fill="#93c5fd" opacity="0.7" />
+            <line x1="24" y1="18" x2="14" y2="27" stroke="#93c5fd" strokeWidth="1.5" opacity="0.6" />
+            <line x1="24" y1="18" x2="34" y2="27" stroke="#93c5fd" strokeWidth="1.5" opacity="0.6" />
+            <line x1="14" y1="33" x2="24" y2="36" stroke="#93c5fd" strokeWidth="1.2" opacity="0.5" />
+            <line x1="34" y1="33" x2="24" y2="36" stroke="#93c5fd" strokeWidth="1.2" opacity="0.5" />
+            <line x1="14" y1="30" x2="34" y2="30" stroke="#93c5fd" strokeWidth="1" opacity="0.4" />
           </svg>
         </div>
         <div className="sidebar__brand-title">Payment Reference Architecture</div>
@@ -140,6 +141,10 @@ export function Sidebar({ instructions, onInstructionsChange, collapsed, current
         <button className="new-chat-btn" onClick={onNewChat}>
           <MessageSquarePlus size={15} />
           New Chat
+        </button>
+        <button className="new-chat-btn" onClick={onOpenIngest} style={{ marginTop: 6 }}>
+          <UploadCloud size={15} />
+          Ingest documents
         </button>
         <div className="sidebar__description">
           <p>Explore payment domains, business capabilities, rules, and activities using natural language.</p>
