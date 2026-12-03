@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     # Graph backend: "neo4j"
     graph_backend: str = "neo4j"
 
+     # Data Ingestion Pipeline (reference documents) — where /api/ingest forwards uploads
+    dip_url: str = "http://127.0.0.1:6666"
+
     # Neo4j connection settings
     neo4j_uri: str = "bolt://localhost:7687"
     neo4j_user: str = "neo4j"

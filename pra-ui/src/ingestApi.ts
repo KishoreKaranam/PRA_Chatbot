@@ -43,7 +43,7 @@ export async function ingestReferenceDocument(file: File): Promise<IngestResult>
 
   let res: Response;
   try {
-    res = await fetch("/dip/ingest-reference-doc", {
+        res = await fetch("/api/ingest/reference-doc", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ filename: file.name, content }),
@@ -62,7 +62,7 @@ export async function ingestReferenceDocument(file: File): Promise<IngestResult>
       ok: false,
       reason:
         res.status === 502 || res.status === 504
-          ? "Ingestion server is not running (port 6666)"
+            ? "Could not reach the ingestion server"
           : `Unexpected response (HTTP ${res.status})`,
       httpStatus: res.status,
     };
