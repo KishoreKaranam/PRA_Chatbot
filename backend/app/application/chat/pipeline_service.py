@@ -18,7 +18,7 @@ import re
 from typing import Literal
 
 import anthropic
-import httpx2 as httpx
+import httpx
 
 from app.models.schemas import (
     AgentInstructions,
