@@ -13,7 +13,7 @@ import re
 from math import isfinite
 from openai import AsyncOpenAI, AsyncAzureOpenAI
 import anthropic
-import httpx2 as httpx
+import httpx
 
 from app.models.schemas import (
     AgentInstructions,
