@@ -22,6 +22,7 @@ from app.models.schemas import (
 from app.infrastructure.retrieval.full_text.service import FtsRetrievalService
 from app.infrastructure.retrieval.vector.service import SimilarityRetrievalService
 from app.infrastructure.retrieval.sparql.service import SparqlRetrievalService
+from app.infrastructure.retrieval.neo4j.function_profile import retrieve_function_profiles
 
 logger = get_logger(__name__)
 
@@ -126,7 +127,15 @@ class RetrievalOrchestrator:
         fts_task = asyncio.create_task(self._fts.retrieve(question, max_r))
         sim_task = asyncio.create_task(self._sim.retrieve(question, max_r))
 
-        sparql_ev, fts_ev, sim_ev = await asyncio.gather(graph_task, fts_task, sim_task)
+        # Full profile of any function named in the question (activities, rules,
+        # inputs/outputs, payment types, neighbours). Empty when none is named.
+        profile_client = getattr(self._neo4j, "_client", None) if backend == RetrievalBackend.NEO4J else None
+        profile_task = asyncio.create_task(
+            retrieve_function_profiles(profile_client, question) if profile_client is not None
+            else asyncio.sleep(0, result=Neo4jGraphEvidence())
+        )
+
+        sparql_ev, fts_ev, sim_ev, profile_ev = await asyncio.gather(graph_task, fts_task, sim_task, profile_task)
 
         # --- [DEBUG-GROUNDING] Log Neo4j evidence ---
         if isinstance(sparql_ev, Neo4jGraphEvidence):
@@ -143,6 +152,11 @@ class RetrievalOrchestrator:
         elif hasattr(sparql_ev, "result_count") and sparql_ev.result_count > 0:
             # Use the backend name to label the mode
             modes_used.append(backend)
+
+        if profile_ev.result_count > 0:
+            evidence.append(profile_ev)
+            if backend not in modes_used:
+                modes_used.append(backend)
 
         evidence.append(fts_ev)
         if fts_ev.hits:
