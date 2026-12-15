@@ -28,6 +28,10 @@ Rules:
 - "ok" ONLY if the EVIDENCE directly states or clearly implies everything the
   line says. If any part relies on outside/general knowledge, it is "no".
   Be conservative: when in doubt, "no".
+- Rephrasing, summarising or combining facts that ARE in the EVIDENCE, in other
+  words or plain business language, is "ok". Judge the facts, not the wording:
+  a line is "no" only if it adds a fact, example, reason or scenario that the
+  EVIDENCE does not contain.
 
 Output format — plain text, nothing else (no JSON, no markdown, no reasoning):
 L3 ok
