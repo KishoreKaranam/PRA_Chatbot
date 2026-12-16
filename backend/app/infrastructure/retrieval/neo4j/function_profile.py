@@ -5,7 +5,9 @@ Validations check?"), the fixed question patterns only return scattered
 pieces. This module returns the function's full profile in one block:
 stage, phase, description, purpose, key activities (in order), rules,
 pre/postconditions, inputs/outputs, payment types it applies to, and the
-functions / supporting domains it is connected to.
+functions / supporting domains it is connected to. Activities are found
+whatever the ingestion agent named the link (HAS_ACTIVITY, HAS_KEY_ACTIVITY, ...),
+and any other new kind of linked information is listed generically.
 
 Never raises: on any error it returns empty evidence, so retrieval keeps
 working exactly as before.
@@ -46,7 +48,7 @@ RETURN f.name AS name,
        [(d:Domain)-[:CONTAINS]->(f) | d.name] AS stages,
        [(f)-[:BELONGS_TO_PHASE]->(ph) | ph.name] AS phases,
        [(f)-[:HAS_PURPOSE]->(x) | coalesce(x.description, x.name)] AS purposes,
-       [(f)-[:HAS_ACTIVITY]->(a) | {name: coalesce(a.name, a.description), step: a.step}] AS activities,
+       [(f)-[r]->(a) WHERE type(r) CONTAINS "ACTIVIT" | {name: coalesce(a.name, a.description), step: coalesce(a.step, a.order, a.sequence, a.position)}] AS activities,
        [(f)-[:HAS_RULE]->(x) | coalesce(x.description, x.name)] AS rules,
        [(f)-[:HAS_PRECONDITION]->(x) | coalesce(x.description, x.name)] AS preconditions,
        [(f)-[:HAS_POSTCONDITION]->(x) | coalesce(x.description, x.name)] AS postconditions,
@@ -55,8 +57,18 @@ RETURN f.name AS name,
        [(f)-[:APPLIES_TO]->(x) | x.name] AS payment_types,
        [(x:Function)-[:PROVIDES_TO]->(f) | x.name] AS receives_from,
        [(f)-[:PROVIDES_TO]->(x:Function) | x.name] AS provides_to,
-       [(f)-[:DEPENDS_ON_SUPPORTING]->(x) | x.name] AS depends_on_supporting
+       [(f)-[:DEPENDS_ON_SUPPORTING]->(x) | x.name] AS depends_on_supporting,
+       [(f)-[r]->(x) WHERE NOT type(r) IN $known_types AND NOT type(r) CONTAINS "ACTIVIT"
+            | {type: type(r), name: coalesce(x.name, x.description)}] AS other_information
 """
+
+# Link types the profile already shows under its own heading. Any other link type
+# (a new column the ingestion agent saved under its own name) is listed generically.
+KNOWN_TYPES = [
+    "CONTAINS", "BELONGS_TO_PHASE", "HAS_PURPOSE", "HAS_RULE", "HAS_PRECONDITION",
+    "HAS_POSTCONDITION", "HAS_INPUT", "HAS_OUTPUT", "APPLIES_TO", "PROVIDES_TO",
+    "DEPENDS_ON_SUPPORTING", "PROVIDES_TO_SUPPORTING",
+]
 
 
 def _name_variants(name: str) -> list[str]:
@@ -160,6 +172,13 @@ def _profile_lines(row: dict[str, Any]) -> tuple[list[str], dict[str, Neo4jNode]
             if key in ("receives_from", "provides_to"):
                 for v in values:
                     nodes.setdefault(v, _node(v, "Function"))
+    other: dict[str, list[str]] = {}
+    for item in row.get("other_information") or []:
+        if isinstance(item, dict) and item.get("name"):
+            other.setdefault(str(item.get("type") or ""), []).append(_short(item["name"]))
+    for rel_type, values in sorted(other.items()):
+        label = re.sub(r"^HAS_", "", rel_type).replace("_", " ").lower() or "related"
+        lines.append(f"  {label}: {_join(values)}")
     return lines, nodes
 
 
@@ -168,7 +187,7 @@ async def _function_profiles(client, question: str) -> Neo4jGraphEvidence:
     names = find_named_functions(question, _names([r.get("name") for r in name_rows]))
     if not names:
         return Neo4jGraphEvidence()
-    rows = await asyncio.gather(*(client.execute_read_query(FUNCTION_PROFILE_QUERY, name=n) for n in names))
+    rows = await asyncio.gather(*(client.execute_read_query(FUNCTION_PROFILE_QUERY, name=n, known_types=KNOWN_TYPES) for n in names))
     lines: list[str] = ["PRA FUNCTION PROFILES (from the knowledge graph)"]
     nodes: dict[str, Neo4jNode] = {}
     for result in rows:
