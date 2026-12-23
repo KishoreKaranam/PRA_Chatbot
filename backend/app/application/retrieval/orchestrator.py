@@ -23,6 +23,12 @@ from app.infrastructure.retrieval.full_text.service import FtsRetrievalService
 from app.infrastructure.retrieval.vector.service import SimilarityRetrievalService
 from app.infrastructure.retrieval.sparql.service import SparqlRetrievalService
 from app.infrastructure.retrieval.neo4j.function_profile import retrieve_function_profiles
+from app.infrastructure.retrieval.refdocs.rulebook_search import (
+    RulebookEvidence,
+    is_rulebook_question,
+    search_rulebooks,
+    to_graph_evidence,
+)
 
 logger = get_logger(__name__)
 
@@ -135,7 +141,17 @@ class RetrievalOrchestrator:
             else asyncio.sleep(0, result=Neo4jGraphEvidence())
         )
 
-        sparql_ev, fts_ev, sim_ev, profile_ev = await asyncio.gather(graph_task, fts_task, sim_task, profile_task)
+        # EPC rulebook / regulation excerpts from the reference documents (Cloud SQL).
+        # Off unless REFDOCS_SEARCH_ENABLED=true, and only for scheme-rule questions.
+        use_rulebooks = getattr(settings, "refdocs_search_enabled", False) and is_rulebook_question(question)
+        rulebook_task = asyncio.create_task(
+            search_rulebooks(question) if use_rulebooks
+            else asyncio.sleep(0, result=RulebookEvidence())
+        )
+
+        sparql_ev, fts_ev, sim_ev, profile_ev, rulebook_ev = await asyncio.gather(
+            graph_task, fts_task, sim_task, profile_task, rulebook_task
+        )
 
         # --- [DEBUG-GROUNDING] Log Neo4j evidence ---
         if isinstance(sparql_ev, Neo4jGraphEvidence):
@@ -157,6 +173,10 @@ class RetrievalOrchestrator:
             evidence.append(profile_ev)
             if backend not in modes_used:
                 modes_used.append(backend)
+
+        if rulebook_ev.result_count > 0:
+            evidence.append(to_graph_evidence(rulebook_ev))
+            modes_used.append("rulebook")
 
         evidence.append(fts_ev)
         if fts_ev.hits:

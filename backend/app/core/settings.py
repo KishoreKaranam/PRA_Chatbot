@@ -61,6 +61,10 @@ class Settings(BaseSettings):
 
     # Embeddings
     embedding_model: str = "text-embedding-3-large"
+    refdocs_search_enabled: bool = False
+    refdocs_database_url: str = ""
+    refdocs_top_k: int = 6
+    refdocs_min_score: float = 0.35
     embedding_enabled: bool = False
     vector_backend: str = "legacy"  # "legacy"=in-memory NumPy+Azure; "neo4j"=requires pra_embedding_index
 
