@@ -60,6 +60,52 @@ def is_rulebook_question(question: str) -> bool:
     return bool(RULEBOOK_SIGNALS.search(question or ""))
 
 
+def short_doc_name(title: str) -> str:
+    """Readable name for a reference document, e.g.
+    'EPC016-06 2025 SDD Core Rulebook version 1.1.pdf' -> 'SDD Core Rulebook',
+    'OJ_L_202400886_EN_TXT_(Instant_Payments_Regulation).pdf' -> 'Instant Payments Regulation'."""
+    name = re.sub(r"\.(pdf|docx?|txt)$", "", (title or "").strip(), flags=re.IGNORECASE)
+    bracket = re.search(r"\(([^()]*[A-Za-z][^()]*)\)", name)
+    if bracket:
+        name = bracket.group(1)
+    name = re.sub(r"(?<![A-Za-z])(version|v)\s*\d+(\.\d+)*(_\d+)?(?![\w.])", " ", name, flags=re.IGNORECASE)
+    name = name.replace("_", " ")
+    name = re.sub(r"^EPC\d+-\d+\s+", "", name)                        # EPC016-06
+    name = re.sub(r"\b(19|20)\d{2}\b", " ", name)                       # years
+    name = re.sub(r"\bISO\s?20022\b", "ISO 20022", name)
+    name = re.sub(r"\bMDRPart\d+\b", "MDR", name)
+    name = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name)                     # PaymentsInitiation
+    name = re.sub(r"\s+", " ", name).strip(" -")
+    return name or (title or "Reference document")
+
+
+# Each excerpt in the summary starts with "[R<n>] <short name> | ...".
+RULEBOOK_LINE = re.compile(r"^\[R\d+\] (.+?) \|", re.MULTILINE)
+
+
+RULEBOOK_LINE_NUMBERED = re.compile(r"^\[(R\d+)\] (.+?) \|", re.MULTILINE)
+
+
+def rulebook_index(evidence: list) -> dict[str, str]:
+    """{"R1": short rulebook name, ...} so a reviewer reference like "R2" maps to its rulebook."""
+    out: dict[str, str] = {}
+    for ev in evidence or []:
+        if isinstance(ev, Neo4jGraphEvidence) and ev.query == "rulebook_search":
+            for number, name in RULEBOOK_LINE_NUMBERED.findall(ev.summary or ""):
+                out[number.upper()] = name.strip()
+    return out
+
+
+def rulebook_sources(evidence: list) -> dict[str, list[str]]:
+    """{short rulebook name: [short rulebook name]} for the source chips."""
+    out: dict[str, list[str]] = {}
+    for ev in evidence or []:
+        if isinstance(ev, Neo4jGraphEvidence) and ev.query == "rulebook_search":
+            for name in RULEBOOK_LINE.findall(ev.summary or ""):
+                out.setdefault(name.strip(), [name.strip()])
+    return out
+
+
 @dataclass
 class RulebookHit:
     title: str
@@ -89,7 +135,7 @@ class RulebookEvidence:
         ]
         for i, hit in enumerate(self.hits, 1):
             section = hit.metadata.get("section") or hit.metadata.get("heading") or ""
-            where = f"{hit.title}" + (f" - {section}" if section else "")
+            where = f"{short_doc_name(hit.title)} | {hit.title}" + (f" - {section}" if section else "")
             text = hit.text.strip()
             if len(text) > max_chars_per_hit:
                 text = text[:max_chars_per_hit].rsplit(" ", 1)[0] + " ..."

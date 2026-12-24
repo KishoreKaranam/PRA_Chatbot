@@ -31,6 +31,7 @@ from app.models.schemas import (
     Neo4jGraphEvidence,
     SimilarityEvidence,
 )
+from app.infrastructure.retrieval.refdocs.rulebook_search import rulebook_index, rulebook_sources
 
 logger = get_logger(__name__)
 
@@ -114,6 +115,10 @@ def evidence_names(evidence: list) -> list[str]:
             for node in ev.results:
                 props = node.properties or {}
                 add(props.get("name") or props.get("label"))
+    # Rulebook excerpts (EPC rulebooks, regulations) are not in Neo4j; their short
+    # names are matched against the claims too (see rulebook_sources).
+    for name in rulebook_sources(evidence):
+        add(name)
     return list(seen)[:MAX_NAMES_TO_LOOK_UP]
 
 
@@ -199,7 +204,8 @@ async def prefetch_sources(evidence: list, client=None) -> dict[str, list[str]] 
     check, so it can run while the answer is being written.
     """
     try:
-        return await lookup_sources(evidence_names(evidence), client)
+        found = await lookup_sources(evidence_names(evidence), client)
+        return {**found, **rulebook_sources(evidence)}
     except Exception as exc:
         logger.warning("grounding_sources_prefetch_failed", error=str(exc))
         return None
@@ -236,6 +242,9 @@ async def attach_sources(
         names = evidence_names(evidence)
         if sources_by_name is None:
             sources_by_name = await lookup_sources(names, client)
+        rulebooks = rulebook_sources(evidence)
+        excerpt_numbers = rulebook_index(evidence)
+        sources_by_name = {**(sources_by_name or {}), **rulebooks}
         if not sources_by_name:
             return report
 
@@ -252,10 +261,24 @@ async def attach_sources(
             if not claim.supported:
                 claims.append(claim)
                 continue
-            claim_sources = pick_sources(
-                names_for_claim(claim.claim, claim.evidence_refs, names),
-                sources_by_name,
-            )
+            matched = names_for_claim(claim.claim, claim.evidence_refs, names)
+            # Reviewer references such as "R2" point at a rulebook excerpt.
+            for ref_text in claim.evidence_refs or []:
+                for number in re.findall(r"\bR(\d+)\b", str(ref_text), flags=re.IGNORECASE):
+                    rulebook = excerpt_numbers.get(f"R{number}")
+                    if rulebook and rulebook not in matched:
+                        matched.append(rulebook)
+            # Claims often name the scheme without the word "Rulebook"
+            # ("under the SDD B2B scheme"), so match the core name too.
+            claim_norm = f" {_norm(claim.claim + ' ' + (claim.answer_quote or ''))} "
+            for rulebook in rulebooks:
+                core = _norm(re.sub(r"\b(scheme\s+)?rulebook\b", "", rulebook, flags=re.IGNORECASE))
+                if len(core) >= MIN_NAME_LENGTH and f" {core} " in claim_norm and rulebook not in matched:
+                    matched.append(rulebook)
+            # A claim backed by a rulebook shows only the rulebook, not loosely
+            # matched PRA names (e.g. "direct debit" or "mandate").
+            rulebook_matched = [name for name in matched if name in rulebooks]
+            claim_sources = pick_sources(rulebook_matched or matched, sources_by_name)
             for source in claim_sources:
                 if source not in used:
                     used.append(source)

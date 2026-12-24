@@ -39,6 +39,16 @@ from app.prompts.grounding import (
 
 logger = get_logger(__name__)
 
+# Added to the reviewer's instructions: rulebook excerpts are valid evidence, and
+# an ok line that relies on one names it, so its source chip shows that rulebook.
+REVIEW_RULEBOOK_NOTE = (
+    "\n\nRULEBOOK EXCERPTS: the evidence may contain a block headed 'External rulebook excerpts', "
+    "with passages labelled [R1], [R2], ... from EPC scheme rulebooks and EU regulations. "
+    "A line supported by such a passage is ok, just like a line supported by PRA evidence. "
+    "When an ok line relies on a rulebook passage, add its label after the verdict, for example "
+    "'L7 ok | R2' or 'L7 ok | R1, R3'. Lines supported only by PRA evidence keep the normal format."
+)
+
 class AnswerGenerationService:
     """Generate LLM answers grounded in retrieved evidence."""
 
@@ -362,7 +372,7 @@ class AnswerGenerationService:
             async with self._anthropic_client.messages.stream(
                 model=self._model,
                 max_tokens=max_tokens,
-                system=GROUNDING_SYSTEM_PROMPT,
+                system=GROUNDING_SYSTEM_PROMPT + REVIEW_RULEBOOK_NOTE,
                 messages=[{"role": "user", "content": user_message}],
             ) as stream:
                 async for chunk in stream.text_stream:
@@ -380,7 +390,7 @@ class AnswerGenerationService:
         response = await self._client.chat.completions.create(
             model=self._model,
             messages=[
-                {"role": "system", "content": GROUNDING_SYSTEM_PROMPT},
+                {"role": "system", "content": GROUNDING_SYSTEM_PROMPT + REVIEW_RULEBOOK_NOTE},
                 {"role": "user", "content": user_message},
             ],
             max_completion_tokens=max_tokens,
@@ -410,7 +420,9 @@ class AnswerGenerationService:
         if not (1 <= line_no <= len(answer_lines)) or not answer_lines[line_no - 1].strip():
             return None
         ok = match.group(2).lower() in ("ok", "yes", "true")
-        return {"line": line_no, "ok": ok, "missing": "" if ok else match.group(3).strip()}
+        rest = match.group(3).strip()
+        refs = [r.upper() for r in re.findall(r"\bR\d+\b", rest, flags=re.IGNORECASE)] if ok else []
+        return {"line": line_no, "ok": ok, "missing": "" if ok else rest, "refs": refs}
 
     @classmethod
     def _claim_from_verdict(cls, verdict: dict, answer_lines: list[str]) -> GroundingClaim:
@@ -419,7 +431,7 @@ class AnswerGenerationService:
         return GroundingClaim(
             claim=text if verdict["ok"] else (verdict["missing"] or text),
             supported=verdict["ok"],
-            evidence_refs=[],
+            evidence_refs=list(verdict.get("refs") or []),
             answer_quote=line.strip(),
         )
 
@@ -750,7 +762,13 @@ class AnswerGenerationService:
             stats[key] = stats.get(key, 0) + n
 
         for ev in evidence_list:
-            if isinstance(ev, Neo4jGraphEvidence) and ev.summary:
+            if isinstance(ev, Neo4jGraphEvidence) and ev.summary and ev.query == "rulebook_search":
+                # EPC rulebook / regulation passages: not part of the PRA.
+                parts.append("=== External rulebook excerpts (not part of the PRA) ===")
+                parts.append(ev.summary)
+                parts.append("")
+
+            elif isinstance(ev, Neo4jGraphEvidence) and ev.summary:
                 # PRA map / domain profiles: already a compact, readable summary.
                 parts.append("=== Neo4j Graph Results (PRA structure) ===")
                 parts.append(ev.summary)
