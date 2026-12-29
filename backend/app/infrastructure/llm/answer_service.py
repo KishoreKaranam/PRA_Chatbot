@@ -278,6 +278,13 @@ class AnswerGenerationService:
         fails or its output cannot be read, so the layer never breaks.
         """
         answer = (answer or "").strip()
+        # Diagram code (```mermaid ... ```) is not checked line by line: it
+        # repeats the names explained in the text around it and made the
+        # check several times slower. The lines become empty, so the line
+        # numbers of the remaining text stay the same.
+        answer = self._hide_diagram_code(answer)
+        if not answer.strip():
+            answer = ""
         context = self._build_context(evidence, instructions, purpose="review")
 
         # No answer, or nothing was retrieved → nothing to ground against.
@@ -352,6 +359,26 @@ class AnswerGenerationService:
         )
         yield "final", report
 
+    @staticmethod
+    def _hide_diagram_code(answer: str) -> str:
+        """Blank out the lines of ```mermaid blocks (fences included), keeping line count."""
+        out: list[str] = []
+        in_fence = False
+        fence_is_diagram = False
+        for line in answer.split("\n"):
+            if line.lstrip().startswith("```"):
+                if not in_fence:
+                    in_fence = True
+                    fence_is_diagram = "mermaid" in line.lower()
+                    out.append("" if fence_is_diagram else line)
+                else:
+                    out.append("" if fence_is_diagram else line)
+                    in_fence = False
+                    fence_is_diagram = False
+                continue
+            out.append("" if in_fence and fence_is_diagram else line)
+        return "\n".join(out)
+
     async def _stream_reviewer(self, answer: str, context: str):
         """Run the reviewer LLM pass, yielding its text as it is written."""
         user_message = build_grounding_user_message(answer, context)
@@ -373,6 +400,9 @@ class AnswerGenerationService:
                 "grounding_reviewer_raw",
                 stop_reason=final.stop_reason,
                 output_tokens=final.usage.output_tokens,
+                # Visible text actually returned. Far fewer characters than
+                # output tokens would mean the model spends tokens on hidden thinking.
+                text_chars=len(text),
                 ending=text[-150:],
             )
             return

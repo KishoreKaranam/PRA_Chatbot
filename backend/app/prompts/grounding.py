@@ -54,7 +54,7 @@ def build_grounding_user_message(answer: str, evidence_context: str) -> str:
     return (
         "Review the following ANSWER against the EVIDENCE and return the JSON verdict.\n\n"
         "=== ANSWER ===\n"
-        f"{number_answer_lines(answer.strip())}\n\n"
+        f"{number_answer_lines(answer)}\n\n"
         "=== EVIDENCE ===\n"
         f"{evidence_block}\n"
     )

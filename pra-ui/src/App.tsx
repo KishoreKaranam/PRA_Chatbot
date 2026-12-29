@@ -19,6 +19,11 @@ export default function App() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  // True once the answer text is complete and only the source check is running:
+  // the user can already type, sending waits until the check has finished
+  // (the turn is saved to the history after the check, so an earlier follow-up
+  // would miss this answer as context).
+  const [checkingSources, setCheckingSources] = useState(false);
   const [error, setError] = useState("");
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [instructions, setInstructions] = useState<Instructions>({});
@@ -202,6 +207,8 @@ export default function App() {
               if (!streamRef.current) return;
               streamRef.current.reviewing = true;
               snapshot();
+              setCheckingSources(true);
+              setTimeout(() => inputRef.current?.focus(), 50);
             },
             // Output review layer — % of answer grounded in evidence
             onGrounding: (report) => {
@@ -233,6 +240,7 @@ export default function App() {
 
       streamRef.current = null;
       abortRef.current = null;
+      setCheckingSources(false);
       setLoading(false);
       setTimeout(() => inputRef.current?.focus(), 50);
     },
@@ -397,7 +405,7 @@ export default function App() {
           </div>
           <div className="input-container">
             <div className="input-wrapper">
-              <textarea ref={inputRef} className="input-textarea" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown} onInput={handleTextareaInput} placeholder="Ask about payment domains, business functions, rules, activities..." rows={1} disabled={loading} />
+              <textarea ref={inputRef} className="input-textarea" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown} onInput={handleTextareaInput} placeholder="Ask about payment domains, business functions, rules, activities..." rows={1} disabled={loading && !checkingSources} />
               {loading ? (
                 <button className="send-btn send-btn--stop" onClick={stopGenerating} title="Stop generating">
                   <Square size={16} fill="currentColor" />
@@ -408,7 +416,11 @@ export default function App() {
                 </button>
               )}
             </div>
-            <p className="input-hint">Press Enter to send &middot; Shift+Enter for new line</p>
+            <p className="input-hint">
+              {checkingSources
+                ? "Checking sources… you can type now; Enter sends once the check is done (or press Stop)"
+                : <>Press Enter to send &middot; Shift+Enter for new line</>}
+            </p>
           </div>
         </>)}
       </div>
