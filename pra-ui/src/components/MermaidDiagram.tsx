@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, AlertTriangle, ZoomIn, ZoomOut, RotateCcw } from "lucide-react";
 import mermaid from "mermaid";
 
@@ -31,6 +31,28 @@ interface MermaidDiagramProps {
 }
 
 let diagramSeq = 0;
+
+// While an answer streams in, the chat re-renders many times per second and
+// React re-creates this component each time (the markdown renderer gets new
+// component functions on every render). Without a cache, every re-creation
+// started empty ("Rendering diagram...") and re-ran Mermaid on the whole
+// diagram: that was the flicker and the sluggish page. Finished pictures and
+// the chosen zoom are therefore remembered per diagram source.
+const MAX_CACHED = 50;
+const svgCache = new Map<string, string>();
+const zoomCache = new Map<string, number>();
+
+function rememberSvg(source: string, rendered: string) {
+  svgCache.set(source, rendered);
+  if (svgCache.size > MAX_CACHED) {
+    const oldest = svgCache.keys().next().value;
+    if (oldest !== undefined) svgCache.delete(oldest);
+  }
+}
+
+// While text is still arriving, wait for a short pause before trying to draw,
+// instead of parsing the whole diagram after every streamed word.
+const STREAMING_RENDER_DELAY_MS = 400;
 
 /**
  * Normalizes common LLM mistakes that make otherwise-correct Mermaid fail to
@@ -66,11 +88,17 @@ function sanitizeMermaid(raw: string): string {
  * fails and we show the raw source as a lightweight placeholder.
  */
 export function MermaidDiagram({ code, streaming }: MermaidDiagramProps) {
-  const [svg, setSvg] = useState<string>("");
+  const source = useMemo(() => sanitizeMermaid(code), [code]);
+  // Start from the remembered picture, so a re-created component shows it at once.
+  const [svg, setSvg] = useState<string>(() => svgCache.get(source) ?? "");
   const [error, setError] = useState<string>("");
-  const [zoom, setZoom] = useState<number>(1);
-  const svgRef = useRef<string>("");
+  const [zoom, setZoom] = useState<number>(() => zoomCache.get(source) ?? 1);
+  const svgRef = useRef<string>(svg);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (source) zoomCache.set(source, zoom);
+  }, [source, zoom]);
 
   const ZOOM_MIN = 0.4;
   const ZOOM_MAX = 3;
@@ -111,8 +139,6 @@ export function MermaidDiagram({ code, streaming }: MermaidDiagramProps) {
   };
 
   useEffect(() => {
-    let cancelled = false;
-    const source = sanitizeMermaid(code);
     if (!source) {
       setSvg("");
       setError("");
@@ -120,7 +146,19 @@ export function MermaidDiagram({ code, streaming }: MermaidDiagramProps) {
       return;
     }
 
-    (async () => {
+    // Already drawn before (e.g. the component was re-created): reuse it.
+    const cached = svgCache.get(source);
+    if (cached) {
+      if (svgRef.current !== cached) {
+        svgRef.current = cached;
+        setSvg(cached);
+      }
+      setError("");
+      return;
+    }
+
+    let cancelled = false;
+    const draw = async () => {
       try {
         // parse() throws on invalid/incomplete syntax without touching the DOM.
         await mermaid.parse(source);
@@ -128,26 +166,30 @@ export function MermaidDiagram({ code, streaming }: MermaidDiagramProps) {
         // StrictMode's double-invoked effects.
         const id = `mermaid-${++diagramSeq}`;
         const { svg: rendered } = await mermaid.render(id, source);
+        rememberSvg(source, rendered);
         if (!cancelled) {
           svgRef.current = rendered;
           setSvg(rendered);
           setError("");
         }
       } catch (err) {
-        if (!cancelled) {
-          // Mid-stream the source is legitimately incomplete — don't flash an
-          // error. Only surface a hard error once streaming has stopped.
-          setSvg("");
-          svgRef.current = "";
-          setError(streaming ? "" : err instanceof Error ? err.message : "Failed to render diagram");
-        }
+        if (cancelled) return;
+        // Mid-stream the source is legitimately incomplete: keep showing the
+        // last good picture (or the loader) instead of blanking it.
+        if (streaming) return;
+        // Streaming has stopped and the source is still invalid: real error.
+        setSvg("");
+        svgRef.current = "";
+        setError(err instanceof Error ? err.message : "Failed to render diagram");
       }
-    })();
+    };
 
+    const timer = window.setTimeout(draw, streaming ? STREAMING_RENDER_DELAY_MS : 0);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, [code, streaming]);
+  }, [source, streaming]);
 
   const downloadSvg = () => {
     const blob = new Blob([svgRef.current], { type: "image/svg+xml;charset=utf-8" });
